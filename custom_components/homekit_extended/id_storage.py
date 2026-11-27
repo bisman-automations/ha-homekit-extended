@@ -100,6 +100,8 @@ class IidAllocation:
         self._allocations: dict[str, dict[str, int]] = {}
         # aid string -> iids already handed out, in ascending order
         self._used: dict[str, list[int]] = {}
+        # Allocations the store hasn't been handed yet.
+        self._dirty = False
 
     async def async_initialize(self) -> None:
         """Load the on-disk allocations. A missing file starts empty."""
@@ -147,14 +149,21 @@ class IidAllocation:
 
     @callback
     def _async_schedule_save(self) -> None:
+        self._dirty = True
         self._store.async_delay_save(self._data_to_save, _SAVE_DELAY)
 
     async def async_save(self) -> None:
-        """Write the allocations now. Called when the accessory stops."""
-        await self._store.async_save(self._data_to_save())
+        """Write new allocations now. Called when the accessory stops.
+
+        Nothing is written when every allocation is already saved (the usual
+        reload or restart), so stopping doesn't rewrite an unchanged file.
+        """
+        if self._dirty:
+            await self._store.async_save(self._data_to_save())
 
     @callback
     def _data_to_save(self) -> dict[str, dict[str, dict[str, int]]]:
+        self._dirty = False
         return {_ALLOCATIONS: self._allocations}
 
 
@@ -173,6 +182,8 @@ class AidAllocation:
             hass, AID_STORAGE_VERSION, aid_storage_key(entry_id)
         )
         self._allocations: dict[str, int] = {}
+        # Allocations the store hasn't been handed yet.
+        self._dirty = False
 
     async def async_initialize(self) -> None:
         """Load the on-disk allocations. A missing file starts empty."""
@@ -195,14 +206,20 @@ class AidAllocation:
 
     @callback
     def _async_schedule_save(self) -> None:
+        self._dirty = True
         self._store.async_delay_save(self._data_to_save, _SAVE_DELAY)
 
     async def async_save(self) -> None:
-        """Write the allocations now. Called when the accessory stops."""
-        await self._store.async_save(self._data_to_save())
+        """Write new allocations now. Called when the accessory stops.
+
+        Nothing is written when every zone's ID is already saved.
+        """
+        if self._dirty:
+            await self._store.async_save(self._data_to_save())
 
     @callback
     def _data_to_save(self) -> dict[str, dict[str, int]]:
+        self._dirty = False
         return {_ALLOCATIONS: self._allocations}
 
 
